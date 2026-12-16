@@ -1,0 +1,10 @@
+<suite name="Selenium Suite"
+       data-provider-thread-count="3">
+
+    <test name="Regression">
+        <classes>
+            <class name="com.avishek.runners.CucumberTestRunner"/>
+        </classes>
+    </test>
+
+</suite>

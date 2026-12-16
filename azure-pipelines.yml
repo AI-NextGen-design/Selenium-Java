@@ -1,0 +1,123 @@
+
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+
+  # 1. Configure Java 17
+  - task: JavaToolInstaller@0
+    displayName: Use Java 17
+    inputs:
+      versionSpec: '17'
+      jdkArchitectureOption: x64
+      jdkSourceOption: PreInstalled
+
+  # 2. Build Maven project
+  - script: mvn -B -DskipTests package
+    displayName: Build Maven project
+
+  # 3. Execute tests (a test failure fails this step but must not skip the report)
+  - script: mvn -B clean test -Dheadless=true
+    displayName: Run tests
+
+  # 3b. Always generate the Allure HTML report, even when tests failed
+  - script: mvn -B io.qameta.allure:allure-maven:2.15.2:report
+    displayName: Generate Allure report
+    condition: succeededOrFailed()
+
+  # 4. Diagnose execution artifacts and detect available outputs
+  - script: |
+      echo "===== SUREFIRE REPORTS ====="
+      find target/surefire-reports -type f -print 2>/dev/null || true
+
+      echo "===== ALLURE RESULTS ====="
+      find target/allure-results -type f -print 2>/dev/null || true
+
+      echo "===== ALLURE HTML REPORT ====="
+      find target/allure-report -type f -print 2>/dev/null || true
+
+      echo "===== SCREENSHOTS ====="
+      find target/screenshots -type f -print 2>/dev/null || true
+
+      # Detect real PNG screenshots
+      if find target/screenshots -type f -name '*.png' | grep -q .; then
+        echo "##vso[task.setvariable variable=hasScreenshots]true"
+      else
+        echo "##vso[task.setvariable variable=hasScreenshots]false"
+      fi
+
+      echo "===== VIDEOS ====="
+      find target/failure-videos -type f -print 2>/dev/null || true
+
+      # Detect failure videos (MP4, recorded through the Chrome DevTools screencast)
+      if find target/failure-videos -type f -name '*.mp4' | grep -q .; then
+        echo "##vso[task.setvariable variable=hasVideos]true"
+      else
+        echo "##vso[task.setvariable variable=hasVideos]false"
+      fi
+
+      # Detect Allure result JSON files
+      if find target/allure-results -type f -name '*-result.json' | grep -q .; then
+        echo "##vso[task.setvariable variable=hasAllureResults]true"
+      else
+        echo "##vso[task.setvariable variable=hasAllureResults]false"
+      fi
+
+      # Detect generated Allure HTML report
+      if [ -f target/allure-report/index.html ]; then
+        echo "##vso[task.setvariable variable=hasAllureHtml]true"
+      else
+        echo "##vso[task.setvariable variable=hasAllureHtml]false"
+      fi
+
+    displayName: Diagnose execution artifacts
+    condition: always()
+
+  # 5. Publish TestNG results
+  - task: PublishTestResults@2
+    displayName: Publish TestNG results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: '**/surefire-reports/TEST-*.xml'
+      searchFolder: '$(Build.SourcesDirectory)'
+      failTaskOnFailedTests: false
+
+  # 6. Publish failure screenshots
+  - task: PublishPipelineArtifact@1
+    displayName: Publish Failure Screenshots
+    condition: and(always(), eq(variables['hasScreenshots'], 'true'))
+    inputs:
+      targetPath: '$(Build.SourcesDirectory)/target/screenshots'
+      artifact: 'failure-screenshots'
+      publishLocation: pipeline
+
+  # 7. Publish failure videos
+  - task: PublishPipelineArtifact@1
+    displayName: Publish Failure Videos
+    condition: and(always(), eq(variables['hasVideos'], 'true'))
+    inputs:
+      targetPath: '$(Build.SourcesDirectory)/target/failure-videos'
+      artifact: 'failure-videos'
+      publishLocation: pipeline
+
+  # 8. Publish Allure HTML report as downloadable artifact
+  - task: PublishPipelineArtifact@1
+    displayName: Publish Allure HTML report
+    condition: and(always(), eq(variables['hasAllureHtml'], 'true'))
+    inputs:
+      targetPath: '$(Build.SourcesDirectory)/target/allure-report'
+      artifact: 'allure-report'
+      publishLocation: pipeline
+
+  # 9. Display Allure report inside Azure DevOps
+  - task: PublishAllureReport@2
+    displayName: Publish Allure report
+    condition: and(always(), eq(variables['hasAllureResults'], 'true'))
+    inputs:
+      testResultsDir: '$(Build.SourcesDirectory)/target/allure-results'
+      reportName: 'Selenium Test Report'
+      allureVersion: '2.36.0'

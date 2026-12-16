@@ -1,0 +1,21 @@
+# Maven
+target/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+
+# Allure generated files
+/allure-results/
+/allure-report/
+/target/allure-results/
+/target/allure-report/
+.allure/
+# Migration tooling, not project code
+SKILL.md
