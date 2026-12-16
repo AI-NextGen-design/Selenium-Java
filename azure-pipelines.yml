@@ -2,6 +2,9 @@
 trigger:
   - main
 
+pr:
+  - main
+
 pool:
   vmImage: ubuntu-latest
 
@@ -15,9 +18,9 @@ steps:
       jdkArchitectureOption: x64
       jdkSourceOption: PreInstalled
 
-  # 2. Build Maven project
-  - script: mvn -B -DskipTests package
-    displayName: Build Maven project
+  # 2. Compile everything up front so build errors are reported separately from test failures
+  - script: mvn -B -DskipTests test-compile
+    displayName: Compile main and test sources
 
   # 3. Execute tests (a test failure fails this step but must not skip the report)
   - script: mvn -B clean test -Dheadless=true
